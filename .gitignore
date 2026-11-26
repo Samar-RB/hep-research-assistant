@@ -1,3 +1,5 @@
 papers.db
 __pycache__/
 .pytest_cache/
+embeddings.npy
+embedding_ids.npy
