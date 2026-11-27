@@ -144,8 +144,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Ask questions, get answers with sources")
     parser.add_argument("question", nargs="?")
     parser.add_argument("--llm", default=LLM_MODEL, help="Ollama model name")
-    parser.add_argument("--mode", choices=["semantic", "hybrid"], default="semantic",
-                        help="retrieval method (semantic scored best in Step 4)")
+    # Hybrid chosen after a manual review of RAG answers: semantic-only retrieval
+    # missed the key discovery papers for "how was the Higgs boson discovered".
+    parser.add_argument("--mode", choices=["semantic", "hybrid"], default="hybrid",
+                        help="retrieval method (default: hybrid)")
     args = parser.parse_args()
 
     print("Loading search engine...")
