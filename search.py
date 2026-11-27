@@ -14,7 +14,7 @@ Usage:
     python search.py "dark matter detection" --compare   # all three methods
     python search.py "dark matter detection" --mode semantic
     python search.py "neutrino mass" --from-year 2015
-    python search.py "neutrino mass" --model BAAI/bge-small-en-v1.5
+    python search.py "neutrino mass" --model all-MiniLM-L6-v2
 """
 
 import argparse

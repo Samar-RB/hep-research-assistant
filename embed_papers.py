@@ -13,8 +13,8 @@ Papers with similar meaning get vectors that point in a similar direction,
 so later (Step 4) we can find the papers closest to a question.
 
 Usage:
-    python embed_papers.py --check                                  # default model
-    python embed_papers.py --model BAAI/bge-small-en-v1.5 --check   # stronger retrieval model
+    python embed_papers.py --check                             # default model (BGE)
+    python embed_papers.py --model all-MiniLM-L6-v2 --check    # smaller baseline model
 """
 
 import argparse
@@ -27,7 +27,9 @@ from datetime import datetime, timezone
 import numpy as np
 
 DB_PATH = "papers.db"
-MODEL_NAME = "all-MiniLM-L6-v2"   # default: small, fast on a normal laptop CPU
+# Default model. Chosen after evaluation (Step 4): BGE reached 65% Precision@10
+# vs 52% for all-MiniLM-L6-v2 on plain-language questions.
+MODEL_NAME = "BAAI/bge-small-en-v1.5"
 BATCH_SIZE = 64
 MAX_SEQ_LENGTH = 256              # max tokens read per paper (covers most abstracts)
 
