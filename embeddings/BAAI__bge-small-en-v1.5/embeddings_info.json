@@ -1,0 +1,7 @@
+{
+  "model": "BAAI/bge-small-en-v1.5",
+  "papers": 5345,
+  "dimensions": 384,
+  "query_prefix": "Represent this sentence for searching relevant passages: ",
+  "created_at": "2026-11-27T14:43:46.740382+00:00"
+}

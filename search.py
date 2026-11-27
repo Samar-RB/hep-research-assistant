@@ -14,6 +14,7 @@ Usage:
     python search.py "dark matter detection" --compare   # all three methods
     python search.py "dark matter detection" --mode semantic
     python search.py "neutrino mass" --from-year 2015
+    python search.py "neutrino mass" --model BAAI/bge-small-en-v1.5
 """
 
 import argparse
@@ -24,7 +25,7 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-from embed_papers import MODEL_NAME, load_embeddings
+from embed_papers import MODEL_NAME, load_embeddings, load_info, model_folder, query_prefix_for
 
 DB_PATH = "papers.db"
 
@@ -56,13 +57,14 @@ def _top_k(scores: np.ndarray, papers: list[dict], k: int, from_year: int | None
 # 1) Semantic search (by meaning)
 # ---------------------------------------------------------------------------
 class SemanticSearcher:
-    def __init__(self, vectors: np.ndarray, papers: list[dict], model):
-        self.vectors = vectors        # normalized, one row per paper
-        self.papers = papers          # metadata, same order as vectors
-        self.model = model            # anything with SBERT-style .encode()
+    def __init__(self, vectors: np.ndarray, papers: list[dict], model, query_prefix: str = ""):
+        self.vectors = vectors            # normalized, one row per paper
+        self.papers = papers              # metadata, same order as vectors
+        self.model = model                # anything with SBERT-style .encode()
+        self.query_prefix = query_prefix  # instruction some models expect before a question
 
     def scores(self, query: str) -> np.ndarray:
-        query_vector = self.model.encode([query], normalize_embeddings=True)[0]
+        query_vector = self.model.encode([self.query_prefix + query], normalize_embeddings=True)[0]
         return self.vectors @ np.asarray(query_vector, dtype=np.float32)   # cosine similarity
 
     def search(self, query: str, k: int = 10, from_year: int | None = None) -> list[dict]:
@@ -154,15 +156,18 @@ class HybridSearcher:
 # ---------------------------------------------------------------------------
 # Building the searchers from the files of Steps 1-3
 # ---------------------------------------------------------------------------
-def build_searchers(db_path: str = DB_PATH, model=None):
-    vectors, ids = load_embeddings()
+def build_searchers(model_name: str = MODEL_NAME, db_path: str = DB_PATH, model=None):
+    folder = model_folder(model_name)
+    vectors, ids = load_embeddings(folder)
+    prefix = load_info(folder).get("query_prefix", query_prefix_for(model_name))
     conn = sqlite3.connect(db_path)
     papers = load_metadata(conn, ids)
     conn.close()
     if model is None:
         from sentence_transformers import SentenceTransformer
-        model = SentenceTransformer(MODEL_NAME)
-    semantic, keyword = SemanticSearcher(vectors, papers, model), KeywordSearcher(papers)
+        model = SentenceTransformer(model_name)
+    semantic = SemanticSearcher(vectors, papers, model, prefix)
+    keyword = KeywordSearcher(papers)
     return semantic, keyword, HybridSearcher(semantic, keyword)
 
 
@@ -191,10 +196,11 @@ def main() -> None:
     parser.add_argument("--from-year", type=int, default=None)
     parser.add_argument("--mode", choices=["hybrid", "semantic", "keyword"], default="hybrid")
     parser.add_argument("--compare", action="store_true", help="show all three methods")
+    parser.add_argument("--model", default=MODEL_NAME, help="which embeddings to use")
     args = parser.parse_args()
 
-    print("Loading search engine...")
-    semantic, keyword, hybrid = build_searchers()
+    print(f"Loading search engine (model: {args.model})...")
+    semantic, keyword, hybrid = build_searchers(args.model)
     searchers = {"semantic": semantic, "keyword": keyword, "hybrid": hybrid}
     print(f"Ready: {len(semantic.papers)} papers.")
 

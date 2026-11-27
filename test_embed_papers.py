@@ -1,12 +1,14 @@
 """Unit tests for Step 3. They use a tiny fake model, so no download is needed."""
 
 import json
+import os
 
 import numpy as np
 
 from clean_data import clean_all
-from embed_papers import (build_text, compute_embeddings, load_embeddings,
-                          load_usable_papers, most_similar, save_embeddings)
+from embed_papers import (build_text, compute_embeddings, load_embeddings, load_info,
+                          load_usable_papers, model_folder, most_similar,
+                          query_prefix_for, save_embeddings)
 from fetch_papers import create_database, save_paper
 
 
@@ -58,8 +60,10 @@ def test_save_and_load_roundtrip(tmp_path):
     assert np.array_equal(loaded_vectors, vectors)
     assert list(loaded_ids) == [10, 20, 30]
 
-    info = json.loads((tmp_path / "embeddings_info.json").read_text())
+    info = load_info(str(tmp_path))
+    assert info == json.loads((tmp_path / "embeddings_info.json").read_text())
     assert info["model"] == "fake-model"
+    assert info["query_prefix"] == ""
     assert info["papers"] == 3
     assert info["dimensions"] == 3
 
@@ -70,3 +74,21 @@ def test_most_similar_excludes_itself_and_ranks_correctly():
     result = most_similar(vectors, index=0, k=2)
     assert [row for row, _ in result] == [1, 2]   # row 1 is closest, never row 0 itself
     assert result[0][1] > result[1][1]
+
+
+def test_each_model_gets_its_own_folder():
+    assert model_folder("all-MiniLM-L6-v2", root="emb") == os.path.join("emb", "all-MiniLM-L6-v2")
+    assert "BAAI__bge-small-en-v1.5" in model_folder("BAAI/bge-small-en-v1.5")
+
+
+def test_save_creates_the_model_folder(tmp_path):
+    folder = str(tmp_path / "new" / "model")
+    vectors = compute_embeddings(FakeModel(), ["abc"])
+    assert save_embeddings(vectors, [1], "BAAI/bge-small-en-v1.5", folder=folder) == folder
+    assert load_info(folder)["query_prefix"].startswith("Represent this sentence")
+
+
+def test_query_prefix_only_for_models_that_need_it():
+    assert query_prefix_for("all-MiniLM-L6-v2") == ""
+    assert query_prefix_for("BAAI/bge-small-en-v1.5") != ""
+    assert query_prefix_for("unknown/model") == ""

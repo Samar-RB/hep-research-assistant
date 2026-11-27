@@ -13,9 +13,13 @@ Metric: Precision@10 = how many of the top 10 results are relevant (0-100%).
 This is a simple, transparent proxy for relevance, not a human judgement.
 
 Usage:
-    python evaluate_search.py
+    python evaluate_search.py      # compares every model that has embeddings
 """
 
+import argparse
+import os
+
+from embed_papers import model_folder
 from search import build_searchers
 
 K = 10
@@ -41,7 +45,10 @@ TEST_QUERIES = [
 ]
 
 
-METHODS = ["semantic", "keyword", "hybrid"]
+MODELS_TO_COMPARE = {                       # model name -> short column label
+    "all-MiniLM-L6-v2": "MiniLM",
+    "BAAI/bge-small-en-v1.5": "BGE",
+}
 
 
 def is_relevant(paper: dict, terms: list[str]) -> bool:
@@ -66,22 +73,38 @@ def evaluate(searchers: dict, queries=TEST_QUERIES, k: int = K) -> list[dict]:
     return rows
 
 
-def print_table(rows: list[dict], methods=METHODS) -> None:
-    header = "".join(f"{m.capitalize():>10}" for m in methods)
-    print(f"\n{'Question':<60}{header}")
-    print("-" * (60 + 10 * len(methods)))
+def print_table(rows: list[dict], methods: list[str]) -> None:
+    w = 12
+    header = "".join(f"{m:>{w}}" for m in methods)
+    print(f"\n{'Question':<52}{header}")
+    print("-" * (52 + w * len(methods)))
     for r in rows:
-        print(f"{r['query'][:58]:<60}" + "".join(f"{r[m]:>10.0%}" for m in methods))
-    print("-" * (60 + 10 * len(methods)))
-    averages = "".join(f"{sum(r[m] for r in rows) / len(rows):>10.0%}" for m in methods)
-    print(f"{'AVERAGE Precision@' + str(K):<60}{averages}")
+        print(f"{r['query'][:50]:<52}" + "".join(f"{r[m]:>{w}.0%}" for m in methods))
+    print("-" * (52 + w * len(methods)))
+    averages = "".join(f"{sum(r[m] for r in rows) / len(rows):>{w}.0%}" for m in methods)
+    print(f"{'AVERAGE Precision@' + str(K):<52}{averages}")
+
+
+def build_all_searchers(models: dict = MODELS_TO_COMPARE) -> dict:
+    """Keyword once, then semantic + hybrid for every model that has embeddings."""
+    searchers = {}
+    for model_name, label in models.items():
+        if not os.path.exists(model_folder(model_name)):
+            print(f"  (skipping {model_name}: run embed_papers.py --model {model_name} first)")
+            continue
+        print(f"  loading {model_name}...")
+        semantic, keyword, hybrid = build_searchers(model_name)
+        searchers.setdefault("Keyword", keyword)
+        searchers[f"Sem-{label}"] = semantic
+        searchers[f"Hyb-{label}"] = hybrid
+    return searchers
 
 
 def main() -> None:
+    argparse.ArgumentParser(description="Compare search methods and models").parse_args()
     print("Loading search engines...")
-    semantic, keyword, hybrid = build_searchers()
-    searchers = {"semantic": semantic, "keyword": keyword, "hybrid": hybrid}
-    print_table(evaluate(searchers))
+    searchers = build_all_searchers()
+    print_table(evaluate(searchers), list(searchers))
 
 
 if __name__ == "__main__":

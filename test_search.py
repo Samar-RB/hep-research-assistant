@@ -110,3 +110,16 @@ def test_hybrid_still_works_when_keyword_finds_nothing():
     hybrid = HybridSearcher(make_semantic(), KeywordSearcher(PAPERS))
     results = hybrid.search("ghost", k=1)    # no keyword match at all
     assert results[0]["id"] == 3
+
+
+class RecordingModel(FakeModel):
+    def encode(self, texts, **kwargs):
+        self.last = texts
+        return super().encode(texts, **kwargs)
+
+
+def test_query_prefix_is_added_to_the_question_only():
+    model = RecordingModel()
+    searcher = SemanticSearcher(np.eye(3, dtype=np.float32), PAPERS, model, query_prefix="Q: ")
+    searcher.search("ghost", k=1)
+    assert model.last == ["Q: ghost"]

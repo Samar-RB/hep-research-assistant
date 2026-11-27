@@ -2,22 +2,24 @@
 Step 3 - Embeddings ("teaching the computer the meaning of each paper")
 ------------------------------------------------------------------------
 Reads the usable papers from `papers_clean` (Step 2), turns each
-"title + abstract" into a vector of numbers with SBERT, and saves:
+"title + abstract" into a vector of numbers with SBERT, and saves them
+in a separate folder per model, so different models can be compared:
 
-    embeddings.npy        one row of numbers per paper (float32)
-    embedding_ids.npy     the paper id for each row (same order)
-    embeddings_info.json  which model was used, when, how many papers
+    embeddings/<model>/embeddings.npy        one row of numbers per paper (float32)
+    embeddings/<model>/embedding_ids.npy     the paper id for each row (same order)
+    embeddings/<model>/embeddings_info.json  model, date, number of papers, query prefix
 
 Papers with similar meaning get vectors that point in a similar direction,
 so later (Step 4) we can find the papers closest to a question.
 
 Usage:
-    python embed_papers.py            # embed all usable papers
-    python embed_papers.py --check    # also print a quick sanity check
+    python embed_papers.py --check                                  # default model
+    python embed_papers.py --model BAAI/bge-small-en-v1.5 --check   # stronger retrieval model
 """
 
 import argparse
 import json
+import os
 import sqlite3
 import time
 from datetime import datetime, timezone
@@ -25,12 +27,32 @@ from datetime import datetime, timezone
 import numpy as np
 
 DB_PATH = "papers.db"
-MODEL_NAME = "all-MiniLM-L6-v2"   # small, fast on a normal laptop CPU, 384 numbers per text
+MODEL_NAME = "all-MiniLM-L6-v2"   # default: small, fast on a normal laptop CPU
 BATCH_SIZE = 64
+MAX_SEQ_LENGTH = 256              # max tokens read per paper (covers most abstracts)
 
+# Some models are trained to expect an instruction before a SEARCH QUESTION
+# (never before the papers themselves).
+MODELS = {
+    "all-MiniLM-L6-v2": {"query_prefix": ""},
+    "BAAI/bge-small-en-v1.5": {
+        "query_prefix": "Represent this sentence for searching relevant passages: ",
+    },
+}
+
+EMBEDDINGS_ROOT = "embeddings"
 EMBEDDINGS_FILE = "embeddings.npy"
 IDS_FILE = "embedding_ids.npy"
 INFO_FILE = "embeddings_info.json"
+
+
+def model_folder(model_name: str, root: str = EMBEDDINGS_ROOT) -> str:
+    """embeddings/BAAI__bge-small-en-v1.5  ("/" is not allowed in folder names)"""
+    return os.path.join(root, model_name.replace("/", "__"))
+
+
+def query_prefix_for(model_name: str) -> str:
+    return MODELS.get(model_name, {}).get("query_prefix", "")
 
 
 # ---------------------------------------------------------------------------
@@ -69,23 +91,33 @@ def compute_embeddings(model, texts: list[str], batch_size: int = BATCH_SIZE) ->
     return np.asarray(vectors, dtype=np.float32)
 
 
-def save_embeddings(vectors: np.ndarray, ids: list[int], model_name: str, folder: str = ".") -> None:
-    np.save(f"{folder}/{EMBEDDINGS_FILE}", vectors)
-    np.save(f"{folder}/{IDS_FILE}", np.asarray(ids, dtype=np.int64))
+def save_embeddings(vectors: np.ndarray, ids: list[int], model_name: str,
+                    folder: str | None = None) -> str:
+    folder = folder or model_folder(model_name)
+    os.makedirs(folder, exist_ok=True)
+    np.save(os.path.join(folder, EMBEDDINGS_FILE), vectors)
+    np.save(os.path.join(folder, IDS_FILE), np.asarray(ids, dtype=np.int64))
     info = {
         "model": model_name,
         "papers": len(ids),
         "dimensions": int(vectors.shape[1]),
+        "query_prefix": query_prefix_for(model_name),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    with open(f"{folder}/{INFO_FILE}", "w", encoding="utf-8") as f:
+    with open(os.path.join(folder, INFO_FILE), "w", encoding="utf-8") as f:
         json.dump(info, f, indent=2)
+    return folder
 
 
-def load_embeddings(folder: str = ".") -> tuple[np.ndarray, np.ndarray]:
-    vectors = np.load(f"{folder}/{EMBEDDINGS_FILE}")
-    ids = np.load(f"{folder}/{IDS_FILE}")
+def load_embeddings(folder: str) -> tuple[np.ndarray, np.ndarray]:
+    vectors = np.load(os.path.join(folder, EMBEDDINGS_FILE))
+    ids = np.load(os.path.join(folder, IDS_FILE))
     return vectors, ids
+
+
+def load_info(folder: str) -> dict:
+    with open(os.path.join(folder, INFO_FILE), encoding="utf-8") as f:
+        return json.load(f)
 
 
 # ---------------------------------------------------------------------------
@@ -133,14 +165,15 @@ def main() -> None:
     from sentence_transformers import SentenceTransformer
     print(f"Loading model '{args.model}' (downloaded automatically the first time)...")
     model = SentenceTransformer(args.model)
+    model.max_seq_length = min(model.max_seq_length, MAX_SEQ_LENGTH)
 
     start = time.time()
     vectors = compute_embeddings(model, [build_text(p) for p in papers])
     ids = [p["id"] for p in papers]
-    save_embeddings(vectors, ids, args.model)
+    folder = save_embeddings(vectors, ids, args.model)
 
     print(f"\nDone in {time.time() - start:.0f}s: {vectors.shape[0]} papers x "
-          f"{vectors.shape[1]} numbers each, saved to '{EMBEDDINGS_FILE}'.")
+          f"{vectors.shape[1]} numbers each, saved to '{folder}'.")
 
     if args.check:
         print_sanity_check(conn, vectors, np.asarray(ids))
