@@ -1,5 +1,12 @@
-papers.db
+# Python temporary files
 __pycache__/
 .pytest_cache/
-embeddings.npy
-embedding_ids.npy
+
+# Baseline model embeddings: only needed locally for evaluate_search.py
+embeddings/all-MiniLM-L6-v2/
+
+# Secret keys: NEVER upload
+.streamlit/secrets.toml
+
+# Note: papers.db and embeddings/BAAI__bge-small-en-v1.5/ ARE uploaded,
+# because the public website needs them.

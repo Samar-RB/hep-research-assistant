@@ -111,6 +111,40 @@ def ask_ollama(prompt: str, model: str = LLM_MODEL, url: str = OLLAMA_URL) -> st
 
 
 # ---------------------------------------------------------------------------
+# Talking to an online API (used by the public website)
+# ---------------------------------------------------------------------------
+class RateLimited(RuntimeError):
+    """The free API quota is used up for now."""
+
+
+def ask_api(prompt: str, api_key: str, model: str, base_url: str) -> str:
+    """
+    Any provider with an OpenAI-compatible endpoint (Groq, Gemini, OpenRouter, ...).
+    The key is passed in by the caller and is never stored in the code.
+    """
+    response = requests.post(
+        f"{base_url.rstrip('/')}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json={
+            "model": model,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.2,
+            "max_tokens": 400,          # ~150 words answer; also limits usage
+        },
+        timeout=60,
+    )
+    if response.status_code == 429:
+        raise RateLimited("The free answer quota is used up for now. Please try again later.")
+    if response.status_code in (401, 403):
+        raise RuntimeError("The API key was rejected. Check the key in the app secrets.")
+    response.raise_for_status()
+    return strip_thinking(response.json()["choices"][0]["message"]["content"])
+
+
+# ---------------------------------------------------------------------------
 # The full RAG pipeline
 # ---------------------------------------------------------------------------
 def answer_question(question: str, searcher, llm=ask_ollama, k: int = TOP_K) -> dict:

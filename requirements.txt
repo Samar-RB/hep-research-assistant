@@ -1,4 +1,8 @@
+# CPU-only PyTorch: much smaller download for the website server (no GPU there)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
 requests>=2.31
 pytest>=8.0
 numpy>=1.26
 sentence-transformers>=3.0
+streamlit>=1.40

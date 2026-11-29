@@ -73,3 +73,51 @@ def test_no_search_results_gives_no_answer_without_calling_the_model():
     result = answer_question("anything", FakeSearcher([]), llm=llm_must_not_be_called)
     assert result["answer"] == NO_ANSWER
     assert result["sources"] == []
+
+
+# ---------- online API backend ----------
+class FakeHTTPResponse:
+    def __init__(self, status, payload=None):
+        self.status_code = status
+        self.payload = payload or {}
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+    def json(self):
+        return self.payload
+
+
+def test_ask_api_sends_key_and_returns_text(monkeypatch):
+    seen = {}
+
+    def fake_post(url, headers, json, timeout):
+        seen.update(url=url, headers=headers, body=json)
+        return FakeHTTPResponse(200, {"choices": [{"message": {"content": "Answer [1]."}}]})
+
+    monkeypatch.setattr(rag.requests, "post", fake_post)
+    text = rag.ask_api("PROMPT", api_key="secret", model="m", base_url="https://x.ai/v1/")
+    assert text == "Answer [1]."
+    assert seen["url"] == "https://x.ai/v1/chat/completions"
+    assert seen["headers"]["Authorization"] == "Bearer secret"
+    assert seen["body"]["messages"][0]["content"] == rag.SYSTEM_PROMPT
+    assert seen["body"]["max_tokens"] <= 400
+
+
+def test_ask_api_rate_limit(monkeypatch):
+    monkeypatch.setattr(rag.requests, "post", lambda *a, **kw: FakeHTTPResponse(429))
+    try:
+        rag.ask_api("p", "k", "m", "https://x")
+        assert False, "should raise"
+    except rag.RateLimited:
+        pass
+
+
+def test_ask_api_bad_key(monkeypatch):
+    monkeypatch.setattr(rag.requests, "post", lambda *a, **kw: FakeHTTPResponse(401))
+    try:
+        rag.ask_api("p", "k", "m", "https://x")
+        assert False, "should raise"
+    except RuntimeError as e:
+        assert "key" in str(e)
