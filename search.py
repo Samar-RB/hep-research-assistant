@@ -154,6 +154,25 @@ class HybridSearcher:
 
 
 # ---------------------------------------------------------------------------
+# Relevance guard: is the question about anything in the collection at all?
+# ---------------------------------------------------------------------------
+# Lowest "meaning" similarity (BGE) of the best paper for a question to count as
+# on topic. Calibrated with calibrate_relevance.py: 12 physics questions scored
+# 0.676-0.867, 10 unrelated questions scored 0.465-0.563 -> midpoint 0.62.
+MIN_RELEVANCE = 0.62
+
+
+def best_match_score(semantic: "SemanticSearcher", query: str) -> float:
+    """Similarity (0-1) between the question and the closest paper, by meaning."""
+    return float(np.max(semantic.scores(query)))
+
+
+def is_on_topic(semantic: "SemanticSearcher", query: str,
+                threshold: float = MIN_RELEVANCE) -> bool:
+    return best_match_score(semantic, query) >= threshold
+
+
+# ---------------------------------------------------------------------------
 # Building the searchers from the files of Steps 1-3
 # ---------------------------------------------------------------------------
 def build_searchers(model_name: str = MODEL_NAME, db_path: str = DB_PATH, model=None):

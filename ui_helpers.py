@@ -3,6 +3,7 @@ Small helpers for the web app (app.py).
 Kept separate from Streamlit so they can be unit-tested without a browser.
 """
 
+import html
 from datetime import date
 
 import requests
@@ -53,13 +54,26 @@ def short_abstract(text: str, max_chars: int = 300) -> str:
 
 
 def paper_meta_line(paper: dict) -> str:
-    """'2012 · 17,873 citations · score 0.82'"""
-    parts = [str(paper.get("year") or "year unknown")]
-    if paper.get("citation_count") is not None:
-        parts.append(f"{paper['citation_count']:,} citations")
-    if "score" in paper:
-        parts.append(f"score {paper['score']:.2f}")
-    return " · ".join(parts)
+    """'2012, cited 17,873 times' (search scores are left out: they mean little to readers)."""
+    year = str(paper.get("year") or "Year unknown")
+    citations = paper.get("citation_count")
+    if citations is None:
+        return year
+    return f"{year}, cited {citations:,} {'time' if citations == 1 else 'times'}"
+
+
+def paper_html(paper: dict, number: int, cited: bool = False) -> str:
+    """One numbered result row. All text from the database is HTML-escaped."""
+    title = html.escape(paper["title"])
+    url = html.escape(paper["url"], quote=True)
+    abstract = html.escape(paper["abstract"])
+    cited_mark = '<span class="cited">Cited</span>' if cited else ""
+    return (
+        f'<div class="paper"><div class="num">{number}</div><div>'
+        f'<div class="title"><a href="{url}" target="_blank" rel="noopener">{title}</a></div>'
+        f'<div class="meta">{html.escape(paper_meta_line(paper))}{cited_mark}</div></div>'
+        f'<details><summary>Read the abstract</summary><p>{abstract}</p></details></div>'
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -67,7 +81,7 @@ def paper_meta_line(paper: dict) -> str:
 # ---------------------------------------------------------------------------
 MAX_QUESTION_CHARS = 300
 ANSWERS_PER_VISITOR = 5
-ANSWERS_PER_DAY = 100
+ANSWERS_PER_DAY = 60     # ~2,500 tokens per answer x 60 = 150K, under Groq's free 200K/day
 
 
 def validate_question(question: str, max_chars: int = MAX_QUESTION_CHARS) -> tuple[bool, str]:

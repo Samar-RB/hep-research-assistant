@@ -28,8 +28,21 @@ def test_short_abstract():
 
 def test_paper_meta_line():
     paper = {"year": 2012, "citation_count": 17873, "score": 0.8234}
-    assert paper_meta_line(paper) == "2012 · 17,873 citations · score 0.82"
-    assert paper_meta_line({"year": None}) == "year unknown"
+    assert paper_meta_line(paper) == "2012, cited 17,873 times"
+    assert paper_meta_line({"year": 1999, "citation_count": 1}) == "1999, cited 1 time"
+    assert paper_meta_line({"year": None}) == "Year unknown"
+
+
+def test_paper_html_escapes_text_and_marks_cited():
+    from ui_helpers import paper_html
+    paper = {"title": "A <b>bold</b> claim", "abstract": "x < y & z", "year": 2020,
+             "citation_count": 5, "url": "https://inspirehep.net/literature/1"}
+    out = paper_html(paper, 3, cited=True)
+    assert "&lt;b&gt;bold&lt;/b&gt;" in out and "<b>bold" not in out
+    assert "x &lt; y &amp; z" in out
+    assert '<div class="num">3</div>' in out
+    assert "Cited" in out
+    assert "Cited" not in paper_html(paper, 3, cited=False)
 
 
 class FakeResponse:

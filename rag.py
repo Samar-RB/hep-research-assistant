@@ -23,7 +23,7 @@ import re
 
 import requests
 
-from search import build_searchers
+from search import build_searchers, is_on_topic
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
 LLM_MODEL = "qwen3.5:4b"
@@ -122,18 +122,21 @@ def ask_api(prompt: str, api_key: str, model: str, base_url: str) -> str:
     Any provider with an OpenAI-compatible endpoint (Groq, Gemini, OpenRouter, ...).
     The key is passed in by the caller and is never stored in the code.
     """
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.2,
+        "max_tokens": 800,              # ~150-word answer (+ short reasoning); limits usage
+    }
+    if "gpt-oss" in model:
+        body["reasoning_effort"] = "low"   # reasoning models: think briefly, save quota
     response = requests.post(
         f"{base_url.rstrip('/')}/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "model": model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            "temperature": 0.2,
-            "max_tokens": 400,          # ~150 words answer; also limits usage
-        },
+        json=body,
         timeout=60,
     )
     if response.status_code == 429:
@@ -141,17 +144,24 @@ def ask_api(prompt: str, api_key: str, model: str, base_url: str) -> str:
     if response.status_code in (401, 403):
         raise RuntimeError("The API key was rejected. Check the key in the app secrets.")
     response.raise_for_status()
-    return strip_thinking(response.json()["choices"][0]["message"]["content"])
+    text = strip_thinking(response.json()["choices"][0]["message"].get("content") or "")
+    if not text:
+        raise RuntimeError("The online model returned an empty answer. Please try again.")
+    return text
 
 
 # ---------------------------------------------------------------------------
 # The full RAG pipeline
 # ---------------------------------------------------------------------------
-def answer_question(question: str, searcher, llm=ask_ollama, k: int = TOP_K) -> dict:
+def answer_question(question: str, searcher, llm=ask_ollama, k: int = TOP_K,
+                    on_topic=None) -> dict:
     """
     searcher: any object with .search(query, k) (Step 4)
     llm:      function prompt -> text (Ollama by default; a fake one in tests)
+    on_topic: optional function question -> bool; if False, no model is called
     """
+    if on_topic is not None and not on_topic(question):
+        return {"answer": NO_ANSWER, "sources": [], "cited": [], "invalid": []}
     papers = searcher.search(question, k)
     if not papers:
         return {"answer": NO_ANSWER, "sources": [], "cited": [], "invalid": []}
@@ -192,7 +202,8 @@ def main() -> None:
     def ask(question: str) -> None:
         print("Thinking...")
         try:
-            print_answer(answer_question(question, searcher, llm))
+            print_answer(answer_question(question, searcher, llm,
+                                         on_topic=lambda q: is_on_topic(semantic, q)))
         except (OllamaNotRunning, RuntimeError) as e:
             print(f"ERROR: {e}")
 

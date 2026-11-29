@@ -1,7 +1,7 @@
 """
 Step 6 - Web app
 ----------------
-A simple website on top of Steps 4 and 5.
+A website on top of Steps 4 and 5.
 
 Usage:
     streamlit run app.py
@@ -13,21 +13,26 @@ import streamlit as st
 
 from rag import (LLM_MODEL, OllamaNotRunning, RateLimited, answer_question, ask_api,
                  ask_ollama)
-from search import build_searchers
+from search import build_searchers, is_on_topic
 from ui_helpers import (ANSWERS_PER_VISITOR, EXAMPLE_QUESTIONS, DailyLimiter,
-                        YearFilteredSearcher, llm_settings, ollama_status, paper_meta_line,
-                        short_abstract, validate_question)
+                        YearFilteredSearcher, llm_settings, ollama_status, paper_html,
+                        validate_question)
+from ui_style import CSS, EVENT_DISPLAY_SVG
 
-st.set_page_config(page_title="HEP Research Assistant", page_icon="🔬", layout="wide")
+GITHUB_URL = "https://github.com/Samar-RB/hep-research-assistant"
+
+st.set_page_config(page_title="HEP Research Assistant", page_icon="⚛️", layout="wide",
+                   initial_sidebar_state="expanded")
+st.markdown(CSS, unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
-# Load the search engines once (cached between clicks)
+# Loading (cached: done once, shared by all visitors)
 # ---------------------------------------------------------------------------
-@st.cache_resource(show_spinner="Loading the search engine (first time only)...")
+@st.cache_resource(show_spinner="Loading 5,345 papers and the search models...")
 def load_searchers():
     semantic, keyword, hybrid = build_searchers()
-    return {"Hybrid": hybrid, "Semantic": semantic, "Keyword": keyword}
+    return {"Hybrid": hybrid, "Meaning only": semantic, "Keywords only": keyword}
 
 
 @st.cache_resource
@@ -45,131 +50,157 @@ def read_secrets() -> dict:
 
 
 searchers = load_searchers()
+papers = searchers["Hybrid"].papers
+years = [p["year"] for p in papers if p["year"]]
 settings = llm_settings(read_secrets())
 if "answers_used" not in st.session_state:
     st.session_state.answers_used = 0
-papers = searchers["Hybrid"].papers
-years = [p["year"] for p in papers if p["year"]]
-
-
-# ---------------------------------------------------------------------------
-# Sidebar: settings
-# ---------------------------------------------------------------------------
-with st.sidebar:
-    st.header("⚙️ Settings")
-    method = st.radio(
-        "Search method",
-        list(searchers),
-        help="Hybrid combines meaning (BGE embeddings) and keywords (BM25).",
-    )
-    k = st.slider("Number of results", 5, 20, 10)
-    from_year = st.slider("Papers from year", min(years), max(years), min(years))
-    from_year = None if from_year == min(years) else from_year
-
-    st.divider()
-    st.subheader("✍️ Answer generator")
-    if settings["backend"] == "api":
-        ok = True
-        llm = lambda prompt: ask_api(prompt, settings["api_key"],
-                                     settings["model"], settings["base_url"])
-        left = ANSWERS_PER_VISITOR - st.session_state.answers_used
-        st.success(f"Online model: {settings['model']}")
-        st.caption(f"Free demo: {max(left, 0)} answers left for you today.")
-    else:
-        llm_model = st.text_input("Ollama model", LLM_MODEL)
-        ok, message = ollama_status(llm_model)
-        (st.success if ok else st.warning)(message)
-        llm = lambda prompt: ask_ollama(prompt, model=llm_model)
-
-    st.divider()
-    st.caption(
-        f"**{len(papers):,} papers** from INSPIRE-HEP  \n"
-        "Embeddings: BAAI/bge-small-en-v1.5  \n"
-        "Precision@10 on test questions: 65%"
-    )
-
-
-# ---------------------------------------------------------------------------
-# Main page
-# ---------------------------------------------------------------------------
-st.title("🔬 HEP Research Assistant")
-st.write(
-    "Ask a question about particle physics in plain language. "
-    "**Search** finds the most relevant papers; **Explain** writes a short answer "
-    "using only those papers, with numbered sources."
-)
-
 if "question" not in st.session_state:
     st.session_state.question = ""
 
-st.write("Try an example:")
-columns = st.columns(len(EXAMPLE_QUESTIONS))
-for column, example in zip(columns, EXAMPLE_QUESTIONS):
-    if column.button(example, use_container_width=True):
+
+# ---------------------------------------------------------------------------
+# Answer generator: online API on the public site, Ollama on your computer
+# ---------------------------------------------------------------------------
+if settings["backend"] == "api":
+    answers_available = True
+    llm = lambda prompt: ask_api(prompt, settings["api_key"], settings["model"], settings["base_url"])
+    left = max(ANSWERS_PER_VISITOR - st.session_state.answers_used, 0)
+    model_note = f"Answers are written by {settings['model']}. You can ask for {left} more today."
+else:
+    answers_available, ollama_message = ollama_status(LLM_MODEL)
+    llm = lambda prompt: ask_ollama(prompt, model=LLM_MODEL)
+    model_note = (f"Answers are written by {LLM_MODEL}, running on this computer with Ollama."
+                  if answers_available else ollama_message)
+
+
+# ---------------------------------------------------------------------------
+# Sidebar: how it works
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    st.markdown("### How it works")
+    st.markdown(
+        f"1. **{len(papers):,} papers** were collected from INSPIRE-HEP, the main "
+        "database of particle-physics research, and their text was cleaned.\n"
+        "2. **Search** combines meaning (BGE embeddings) with keywords (BM25).\n"
+        "3. **Answers** are written by a language model that may use only the "
+        "5 papers found, and must cite them."
+    )
+    st.markdown("### How well it works")
+    st.markdown(
+        "On 8 test questions written in everyday language, 65% of the top 10 "
+        "results were on topic, up from 28% in the first version."
+    )
+    st.markdown("### Answer generator")
+    st.markdown(model_note)
+    st.markdown(f"[Source code and evaluation on GitHub]({GITHUB_URL})")
+
+
+# ---------------------------------------------------------------------------
+# Hero
+# ---------------------------------------------------------------------------
+text_col, art_col = st.columns([3, 2], vertical_alignment="center")
+with text_col:
+    st.markdown(
+        '<div class="hero"><h1>HEP Research Assistant</h1>'
+        "<p>Ask about particle physics in plain words. "
+        "Answers come only from real research papers, with sources.</p></div>",
+        unsafe_allow_html=True,
+    )
+with art_col:
+    st.markdown(EVENT_DISPLAY_SVG, unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# Question
+# ---------------------------------------------------------------------------
+st.markdown('<p class="examples-label">Try a question</p>', unsafe_allow_html=True)
+example_cols = st.columns(len(EXAMPLE_QUESTIONS))
+for i, (col, example) in enumerate(zip(example_cols, EXAMPLE_QUESTIONS)):
+    if col.button(example, key=f"example_{i}", use_container_width=True):
         st.session_state.question = example
 
 question = st.text_input("Your question", key="question",
-                         placeholder="e.g. How was the Higgs boson discovered?")
-search_clicked, explain_clicked = st.columns([1, 1, 4])[:2]
-do_search = search_clicked.button("🔍 Search", type="primary", use_container_width=True)
-do_explain = explain_clicked.button("✍️ Explain", use_container_width=True, disabled=not ok)
+                         placeholder="How was the Higgs boson discovered?")
+
+find_col, answer_col, _ = st.columns([1.1, 1.5, 3])
+do_search = find_col.button("Find papers", type="primary", use_container_width=True)
+do_answer = answer_col.button("Answer with sources", use_container_width=True,
+                              disabled=not answers_available,
+                              help=None if answers_available else model_note)
+
+with st.expander("Search settings", expanded=True):
+    method = st.radio("Search by", list(searchers), horizontal=True,
+                      help="Hybrid combines meaning and keywords. It gave the most reliable answers.")
+    k = st.slider("Number of papers to show", 5, 20, 10)
+    from_year = st.slider("Only papers from", min(years), max(years), min(years))
+    from_year = None if from_year == min(years) else from_year
 
 searcher = searchers[method]
 
 
+# ---------------------------------------------------------------------------
+# Results
+# ---------------------------------------------------------------------------
+def section(title: str, note: str = "") -> None:
+    st.markdown(f'<h2 class="section">{title}</h2>', unsafe_allow_html=True)
+    if note:
+        st.markdown(f'<p class="section-note">{note}</p>', unsafe_allow_html=True)
+
+
 def show_papers(results: list[dict], cited: list[int] | None = None) -> None:
-    for n, paper in enumerate(results, 1):
-        star = "⭐ " if cited and n in cited else ""
-        with st.container(border=True):
-            st.markdown(f"**{star}[{n}] [{paper['title']}]({paper['url']})**")
-            st.caption(paper_meta_line(paper))
-            with st.expander(short_abstract(paper["abstract"], 200)):
-                st.write(paper["abstract"])
+    rows = "".join(paper_html(p, n, bool(cited and n in cited)) for n, p in enumerate(results, 1))
+    st.markdown(rows, unsafe_allow_html=True)
 
 
 valid, problem = validate_question(question)
 
-if (do_search or do_explain) and not valid:
+if (do_search or do_answer) and not valid:
     st.info(problem)
+
+elif (do_search or do_answer) and not is_on_topic(searchers["Meaning only"], question):
+    section("This question is outside the collection",
+            "The papers here are about particle physics, such as the Higgs boson, dark matter, "
+            "neutrinos, detectors and machine learning in physics. "
+            "Try one of the example questions above.")
 
 elif do_search:
     results = searcher.search(question, k, from_year)
-    st.subheader(f"📚 {len(results)} papers ({method} search)")
     if not results:
-        st.info("No papers found. Try other words or the Semantic method.")
-    show_papers(results)
+        section("No papers found",
+                "Try different words, or switch the search to Meaning only in the settings.")
+    else:
+        section(f"{len(results)} papers found", "Ordered from most to least relevant.")
+        show_papers(results)
 
-elif do_explain:
+elif do_answer:
     # Safety limits apply only to the public website (online API)
     if settings["backend"] == "api":
         if st.session_state.answers_used >= ANSWERS_PER_VISITOR:
-            st.warning("You have used all free answers for this visit. "
-                       "Search still works without limits.")
+            st.warning("You have used all answers for this visit. Find papers still works.")
             st.stop()
         if not daily_limiter().try_use():
-            st.warning("The free daily answer limit of this demo is reached. "
-                       "Please come back tomorrow. Search still works.")
+            st.warning("Today's answer limit for this free demo is reached. "
+                       "Come back tomorrow, or use Find papers.")
             st.stop()
         st.session_state.answers_used += 1
 
-    rag_searcher = YearFilteredSearcher(searcher, from_year)
     with st.spinner("Reading the 5 most relevant papers and writing an answer..."):
         try:
-            result = answer_question(question, rag_searcher, llm=llm)
+            result = answer_question(question, YearFilteredSearcher(searcher, from_year), llm=llm)
         except RateLimited as error:
-            st.warning(f"{error} Search still works.")
+            st.warning(f"{error} Find papers still works.")
             st.stop()
         except (OllamaNotRunning, RuntimeError, requests.RequestException) as error:
-            st.error(f"Could not generate an answer: {error}")
+            st.error(f"No answer was written: {error}")
             st.stop()
 
-    st.subheader("✍️ Answer")
-    with st.container(border=True):
+    section("Answer", "Written only from the sources below. Check the original papers for details.")
+    with st.container(key="answer"):
         st.markdown(result["answer"])
     if result["invalid"]:
-        st.warning(f"The model cited sources that do not exist: {result['invalid']}")
-    st.caption("The answer is generated from the sources below only. "
-               "Always check the original papers.")
+        st.warning(f"The answer cites sources that do not exist: {result['invalid']}. "
+                   "Treat those parts with care.")
 
-    st.subheader("📚 Sources (⭐ = cited in the answer)")
+    section("Sources", "Numbers match the citations in the answer.")
     show_papers(result["sources"], result["cited"])

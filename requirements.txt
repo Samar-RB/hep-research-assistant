@@ -5,4 +5,4 @@ requests>=2.31
 pytest>=8.0
 numpy>=1.26
 sentence-transformers>=3.0
-streamlit>=1.40
+streamlit>=1.42

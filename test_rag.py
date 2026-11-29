@@ -102,7 +102,8 @@ def test_ask_api_sends_key_and_returns_text(monkeypatch):
     assert seen["url"] == "https://x.ai/v1/chat/completions"
     assert seen["headers"]["Authorization"] == "Bearer secret"
     assert seen["body"]["messages"][0]["content"] == rag.SYSTEM_PROMPT
-    assert seen["body"]["max_tokens"] <= 400
+    assert seen["body"]["max_tokens"] <= 800
+    assert "reasoning_effort" not in seen["body"]        # only for gpt-oss models
 
 
 def test_ask_api_rate_limit(monkeypatch):
@@ -121,3 +122,37 @@ def test_ask_api_bad_key(monkeypatch):
         assert False, "should raise"
     except RuntimeError as e:
         assert "key" in str(e)
+
+
+def test_ask_api_gpt_oss_uses_low_reasoning(monkeypatch):
+    seen = {}
+
+    def fake_post(url, headers, json, timeout):
+        seen.update(body=json)
+        return FakeHTTPResponse(200, {"choices": [{"message": {"content": "Hi [1]."}}]})
+
+    monkeypatch.setattr(rag.requests, "post", fake_post)
+    rag.ask_api("p", "k", "openai/gpt-oss-20b", "https://x")
+    assert seen["body"]["reasoning_effort"] == "low"
+
+
+def test_ask_api_empty_answer_is_an_error(monkeypatch):
+    monkeypatch.setattr(rag.requests, "post", lambda *a, **kw: FakeHTTPResponse(
+        200, {"choices": [{"message": {"content": None}}]}))
+    try:
+        rag.ask_api("p", "k", "m", "https://x")
+        assert False, "should raise"
+    except RuntimeError as e:
+        assert "empty" in str(e)
+
+
+def test_off_topic_question_skips_search_and_model():
+    def must_not_call(*args, **kwargs):
+        raise AssertionError("should not be called")
+
+    class NoSearch:
+        search = must_not_call
+
+    result = answer_question("chocolate cake?", NoSearch(), llm=must_not_call,
+                             on_topic=lambda q: False)
+    assert result["answer"] == NO_ANSWER and result["sources"] == []

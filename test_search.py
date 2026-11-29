@@ -123,3 +123,20 @@ def test_query_prefix_is_added_to_the_question_only():
     searcher = SemanticSearcher(np.eye(3, dtype=np.float32), PAPERS, model, query_prefix="Q: ")
     searcher.search("ghost", k=1)
     assert model.last == ["Q: ghost"]
+
+
+# ---------- relevance guard ----------
+def test_relevance_guard():
+    from search import best_match_score, is_on_topic
+    semantic = make_semantic()
+    # "ghost" points exactly at paper 3 -> high similarity
+    assert best_match_score(semantic, "ghost") > 0.9
+    assert is_on_topic(semantic, "ghost", threshold=0.5)
+    # words the fake model does not know -> almost no similarity
+    assert not is_on_topic(semantic, "chocolate cake", threshold=0.9)
+
+
+def test_calibration_threshold():
+    from calibrate_relevance import suggest_threshold
+    assert suggest_threshold([0.7, 0.8], [0.3, 0.5]) == 0.6
+    assert suggest_threshold([0.4, 0.8], [0.3, 0.5]) is None     # overlapping groups
