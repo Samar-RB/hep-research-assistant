@@ -104,3 +104,10 @@ def test_llm_settings_uses_api_only_when_a_key_exists():
     assert llm_settings(None) == {"backend": "ollama"}
     s = llm_settings({"LLM_API_KEY": "k", "LLM_MODEL": "m", "LLM_BASE_URL": "u"})
     assert s == {"backend": "api", "api_key": "k", "model": "m", "base_url": "u"}
+
+
+def test_answers_left_uses_the_smaller_limit():
+    from ui_helpers import answers_left
+    assert answers_left(used_by_visitor=1, left_today=60, per_visitor=5) == 4
+    assert answers_left(used_by_visitor=0, left_today=2, per_visitor=5) == 2
+    assert answers_left(used_by_visitor=7, left_today=60, per_visitor=5) == 0

@@ -15,8 +15,8 @@ from rag import (LLM_MODEL, OllamaNotRunning, RateLimited, answer_question, ask_
                  ask_ollama)
 from search import build_searchers, is_on_topic
 from ui_helpers import (ANSWERS_PER_VISITOR, EXAMPLE_QUESTIONS, DailyLimiter,
-                        YearFilteredSearcher, llm_settings, ollama_status, paper_html,
-                        validate_question)
+                        YearFilteredSearcher, answers_left, llm_settings, ollama_status,
+                        paper_html, validate_question)
 from ui_style import CSS, EVENT_DISPLAY_SVG
 
 GITHUB_URL = "https://github.com/Samar-RB/hep-research-assistant"
@@ -65,8 +65,11 @@ if "question" not in st.session_state:
 if settings["backend"] == "api":
     answers_available = True
     llm = lambda prompt: ask_api(prompt, settings["api_key"], settings["model"], settings["base_url"])
-    left = max(ANSWERS_PER_VISITOR - st.session_state.answers_used, 0)
-    model_note = f"Answers are written by {settings['model']}. You can ask for {left} more today."
+
+    def current_model_note() -> str:
+        left = answers_left(st.session_state.answers_used, daily_limiter().remaining())
+        return f"Answers are written by {settings['model']}. You can ask for {left} more today."
+    model_note = current_model_note()
 else:
     answers_available, ollama_message = ollama_status(LLM_MODEL)
     llm = lambda prompt: ask_ollama(prompt, model=LLM_MODEL)
@@ -92,7 +95,8 @@ with st.sidebar:
         "results were on topic, up from 28% in the first version."
     )
     st.markdown("### Answer generator")
-    st.markdown(model_note)
+    model_note_slot = st.empty()      # filled at the end, so the counter is never one step behind
+    model_note_slot.markdown(model_note)
     st.markdown(f"[Source code and evaluation on GitHub]({GITHUB_URL})")
 
 
@@ -184,6 +188,7 @@ elif do_answer:
                        "Come back tomorrow, or use Find papers.")
             st.stop()
         st.session_state.answers_used += 1
+        model_note_slot.markdown(current_model_note())   # show the new number right away
 
     with st.spinner("Reading the 5 most relevant papers and writing an answer..."):
         try:
@@ -204,3 +209,4 @@ elif do_answer:
 
     section("Sources", "Numbers match the citations in the answer.")
     show_papers(result["sources"], result["cited"])
+

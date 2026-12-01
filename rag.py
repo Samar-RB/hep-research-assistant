@@ -37,6 +37,11 @@ Answer the question using ONLY the numbered sources provided.
 Rules:
 - Cite every claim with the source number in square brackets, like [1] or [2][3].
 - Do not use outside knowledge. Do not invent sources.
+- Ignore sources that are not about the question.
+- Keep each source's level of certainty. If a source proposes a hypothesis or a
+  model, say it is proposed, not established. Never call it evidence or proof.
+- Do not conclude more than the sources say. Do not combine sources into a
+  stronger claim than any single source makes.
 - If the sources do not answer the question, reply exactly: "{NO_ANSWER}"
 - Be clear and concise: at most 150 words, plain language."""
 

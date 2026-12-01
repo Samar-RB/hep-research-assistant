@@ -156,3 +156,9 @@ def test_off_topic_question_skips_search_and_model():
     result = answer_question("chocolate cake?", NoSearch(), llm=must_not_call,
                              on_topic=lambda q: False)
     assert result["answer"] == NO_ANSWER and result["sources"] == []
+
+
+def test_prompt_tells_the_model_not_to_overclaim():
+    prompt = rag.SYSTEM_PROMPT.lower()
+    assert "proposed, not established" in prompt
+    assert "do not conclude more than the sources say" in prompt

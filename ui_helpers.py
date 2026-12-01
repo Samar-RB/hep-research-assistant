@@ -119,6 +119,12 @@ class DailyLimiter:
         return self.limit - self.count
 
 
+def answers_left(used_by_visitor: int, left_today: int,
+                 per_visitor: int = ANSWERS_PER_VISITOR) -> int:
+    """Answers this visitor can still ask for: the smaller of both limits."""
+    return max(min(per_visitor - used_by_visitor, left_today), 0)
+
+
 def llm_settings(secrets) -> dict:
     """
     Decide which language model to use.
