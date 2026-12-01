@@ -103,7 +103,11 @@ def test_llm_settings_uses_api_only_when_a_key_exists():
     assert llm_settings({}) == {"backend": "ollama"}
     assert llm_settings(None) == {"backend": "ollama"}
     s = llm_settings({"LLM_API_KEY": "k", "LLM_MODEL": "m", "LLM_BASE_URL": "u"})
-    assert s == {"backend": "api", "api_key": "k", "model": "m", "base_url": "u"}
+    assert s == {"backend": "api", "api_key": "k", "model": "m", "base_url": "u",
+                 "check_model": "m"}           # no check model given: use the same one
+    s = llm_settings({"LLM_API_KEY": "k", "LLM_MODEL": "m", "LLM_BASE_URL": "u",
+                      "LLM_CHECK_MODEL": "big"})
+    assert s["check_model"] == "big"
 
 
 def test_answers_left_uses_the_smaller_limit():

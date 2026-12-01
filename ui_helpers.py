@@ -82,7 +82,9 @@ def paper_html(paper: dict, number: int, cited: bool = False) -> str:
 # ---------------------------------------------------------------------------
 MAX_QUESTION_CHARS = 300
 ANSWERS_PER_VISITOR = 5
-ANSWERS_PER_DAY = 60     # ~2,500 tokens per answer x 60 = 150K, under Groq's free 200K/day
+ANSWERS_PER_DAY = 60     # Groq's free limits are per model (200K tokens/day each):
+                         # answers ~2,500 tokens x 60 = 150K on the answer model,
+                         # source checks ~3,000 tokens x 60 = 180K on the check model
 
 
 def validate_question(question: str, max_chars: int = MAX_QUESTION_CHARS) -> tuple[bool, str]:
@@ -145,5 +147,7 @@ def llm_settings(secrets) -> dict:
             "api_key": key,
             "model": secrets.get("LLM_MODEL", ""),
             "base_url": secrets.get("LLM_BASE_URL", ""),
+            # A second model for the source check has its own free daily quota
+            "check_model": secrets.get("LLM_CHECK_MODEL", "") or secrets.get("LLM_MODEL", ""),
         }
     return {"backend": "ollama"}

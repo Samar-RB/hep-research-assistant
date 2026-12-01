@@ -11,6 +11,7 @@ Then the browser opens at http://localhost:8501
 import requests
 import streamlit as st
 
+from faithfulness import CHECK_MAX_TOKENS, check_answer, summary
 from rag import (LLM_MODEL, OllamaNotRunning, RateLimited, answer_question, ask_api,
                  ask_ollama)
 from search import build_searchers, is_on_topic
@@ -65,6 +66,9 @@ if "question" not in st.session_state:
 if settings["backend"] == "api":
     answers_available = True
     llm = lambda prompt: ask_api(prompt, settings["api_key"], settings["model"], settings["base_url"])
+    checker = lambda prompt, system: ask_api(prompt, settings["api_key"], settings["check_model"],
+                                             settings["base_url"], system=system,
+                                             max_tokens=CHECK_MAX_TOKENS)
 
     def current_model_note() -> str:
         left = answers_left(st.session_state.answers_used, daily_limiter().remaining())
@@ -73,6 +77,7 @@ if settings["backend"] == "api":
 else:
     answers_available, ollama_message = ollama_status(LLM_MODEL)
     llm = lambda prompt: ask_ollama(prompt, model=LLM_MODEL)
+    checker = lambda prompt, system: ask_ollama(prompt, model=LLM_MODEL, system=system)
     model_note = (f"Answers are written by {LLM_MODEL}, running on this computer with Ollama."
                   if answers_available else ollama_message)
 
@@ -87,7 +92,9 @@ with st.sidebar:
         "database of particle-physics research, and their text was cleaned.\n"
         "2. **Search** combines meaning (BGE embeddings) with keywords (BM25).\n"
         "3. **Answers** are written by a language model that may use only the "
-        "5 papers found, and must cite them."
+        "5 papers found, and must cite them.\n"
+        "4. **Every cited sentence is checked** against the paper it cites, "
+        "and problems are shown under the answer."
     )
     st.markdown("### How well it works")
     st.markdown(
@@ -152,6 +159,33 @@ def section(title: str, note: str = "") -> None:
         st.markdown(f'<p class="section-note">{note}</p>', unsafe_allow_html=True)
 
 
+def show_check(check: dict) -> None:
+    """Show which sentences the cited papers do not fully support."""
+    counts = summary(check)
+    checked = counts["supported"] + counts["partly"] + counts["unsupported"]
+    section("Source check",
+            "Each cited sentence was compared with the abstract it cites. "
+            "The check is done by a language model too, so it can also be wrong.")
+    if checked:
+        note = f"{counts['supported']} of {checked} cited sentences are fully supported."
+    else:
+        note = "No sentence could be checked."
+    if counts["uncited"]:
+        note += f" {counts['uncited']} without a citation (not checked)."
+    if counts["unchecked"]:
+        note += f" {counts['unchecked']} got no verdict."
+    st.markdown(note)
+    labels = {"partly": "Partly supported", "unsupported": "Not supported"}
+    for item in check["sentences"]:
+        if item["verdict"] in labels:
+            with st.container(key=f"flag-{item['verdict']}-{item['id']}"):
+                st.markdown(f"**{labels[item['verdict']]}:** {latex_for_markdown(item['text'])}")
+                if item["missing"]:
+                    st.caption("Not found in the source: " + "; ".join(item["missing"]))
+                if item["reason"]:
+                    st.caption(item["reason"])
+
+
 def show_papers(results: list[dict], cited: list[int] | None = None) -> None:
     rows = "".join(paper_html(p, n, bool(cited and n in cited)) for n, p in enumerate(results, 1))
     st.markdown(rows, unsafe_allow_html=True)
@@ -206,6 +240,16 @@ elif do_answer:
     if result["invalid"]:
         st.warning(f"The answer cites sources that do not exist: {result['invalid']}. "
                    "Treat those parts with care.")
+
+    # Step 7: check every cited sentence against the abstract it cites
+    try:
+        with st.spinner("Checking every sentence against the paper it cites..."):
+            check = check_answer(result["answer"], result["sources"], checker)
+    except (RateLimited, OllamaNotRunning, RuntimeError, requests.RequestException):
+        check = None
+        st.info("The source check could not run right now. Compare the answer with the papers below.")
+    if check:
+        show_check(check)
 
     section("Sources", "Numbers match the citations in the answer.")
     show_papers(result["sources"], result["cited"])

@@ -104,11 +104,50 @@ After the fixes I re-ran the automatic checks and asked the questions again.
    came from the model's memory. Checking source [5] showed they were in it.
    Every claim has to be checked against the abstract, not judged by intuition.
 
+## Step 7: automatic source check
+
+After every answer, a second model (`openai/gpt-oss-120b`) checks each cited
+sentence against the abstracts it cites. The website then shows the sentences
+that are not fully supported. The answer model and the check model have separate
+free daily quotas, so the limit of 60 answers per day stays.
+
+**Measuring the checker.** The checker is a language model too, so I measured it
+on 12 hand-labelled sentences (`evaluate_faithfulness.py`). Six have a problem
+found by a human, and six are correct.
+
+| Version | Problems caught | False alarms | Agreement |
+|---|---|---|---|
+| 1: "is this sentence in the source?" | 4 of 6 | 0 of 6 | 10 of 12 |
+| 2: list every detail, then find each one in the source | **6 of 6** | **0 of 6** | **12 of 12** |
+
+**Version 1** missed both Higgs sentences. The source said "numerous decay
+channels". The checker knew which channels these are, so it accepted the
+specific names. It made the same mistake as the answer model.
+
+**Version 2** makes the checker:
+
+1. list each specific detail (names, numbers, channels, how certain the claim is);
+2. find words in the source that state it;
+3. report the details it cannot find.
+
+The code also turns "supported" into "partly" whenever the checker reports a
+missing detail.
+
+**Limits of this result:**
+
+- 12 sentences is a small test set.
+- I wrote half of them myself, and changed the prompt after seeing the results
+  on the same set, so the result may be too optimistic.
+- Version 2 sometimes says "unsupported" where "partly" fits better (for
+  example, the Higgs channels were in [2], and only the mass-peak detail was
+  missing). It still finds a problem in these sentences, so the warning is shown.
+- The next check of the checker should use new sentences from new answers that
+  it has never seen.
+
 ## Next step
 
-Prompt rules reduce these problems but do not remove them. The next step is an
-automatic **citation-faithfulness check**, because the re-test shows prompt
-rules alone are not enough:
+Prompt rules reduce these problems but do not remove them, so Step 7 (above)
+adds an automatic **citation-faithfulness check**. This was the plan for it:
 
 - after an answer is written, a second model call checks every sentence
   against the abstract it cites;

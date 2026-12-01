@@ -108,6 +108,14 @@ p.section-note { color: var(--ink-soft); margin: 0 0 .8rem 0; font-size: .95rem;
   max-width: 42em;
 }
 
+/* ---------- source check ---------- */
+[class*="st-key-flag-"] {
+  background: var(--panel); padding: .7rem 1rem; border-radius: 0 6px 6px 0; margin-bottom: .2rem;
+}
+[class*="st-key-flag-partly"]      { border-left: 4px solid var(--track); }
+[class*="st-key-flag-unsupported"] { border-left: 4px solid #B3261E; }
+[class*="st-key-flag-"] p { font-family: 'Source Serif 4', Georgia, serif; max-width: 42em; }
+
 /* ---------- papers ---------- */
 .paper { display: grid; grid-template-columns: 2.4rem 1fr; gap: .2rem .6rem;
          padding: 1rem 0; border-top: 1px solid var(--rule); }

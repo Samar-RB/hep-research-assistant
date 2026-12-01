@@ -53,14 +53,18 @@ Rules:
 # ---------------------------------------------------------------------------
 # Prompt building and answer checking (pure functions, easy to test)
 # ---------------------------------------------------------------------------
+def shorten_abstract(abstract: str) -> str:
+    """The model sees at most MAX_ABSTRACT_CHARS of each abstract."""
+    if len(abstract) > MAX_ABSTRACT_CHARS:
+        abstract = abstract[:MAX_ABSTRACT_CHARS].rsplit(" ", 1)[0] + " ..."
+    return abstract
+
+
 def build_prompt(question: str, papers: list[dict]) -> str:
     """Numbered sources + the question."""
     blocks = []
     for n, p in enumerate(papers, 1):
-        abstract = p["abstract"]
-        if len(abstract) > MAX_ABSTRACT_CHARS:
-            abstract = abstract[:MAX_ABSTRACT_CHARS].rsplit(" ", 1)[0] + " ..."
-        blocks.append(f"[{n}] {p['title']} ({p['year']})\n{abstract}")
+        blocks.append(f"[{n}] {p['title']} ({p['year']})\n{shorten_abstract(p['abstract'])}")
     sources = "\n\n".join(blocks)
     return f"SOURCES:\n\n{sources}\n\nQUESTION: {question}\n\nANSWER (with citations):"
 
@@ -93,11 +97,12 @@ class OllamaNotRunning(RuntimeError):
     pass
 
 
-def ask_ollama(prompt: str, model: str = LLM_MODEL, url: str = OLLAMA_URL) -> str:
+def ask_ollama(prompt: str, model: str = LLM_MODEL, url: str = OLLAMA_URL,
+               system: str = SYSTEM_PROMPT) -> str:
     payload = {
         "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system},
             {"role": "user", "content": prompt},
         ],
         "stream": False,
@@ -126,7 +131,8 @@ class RateLimited(RuntimeError):
     """The free API quota is used up for now."""
 
 
-def ask_api(prompt: str, api_key: str, model: str, base_url: str) -> str:
+def ask_api(prompt: str, api_key: str, model: str, base_url: str,
+            system: str = SYSTEM_PROMPT, max_tokens: int = 800) -> str:
     """
     Any provider with an OpenAI-compatible endpoint (Groq, Gemini, OpenRouter, ...).
     The key is passed in by the caller and is never stored in the code.
@@ -134,11 +140,11 @@ def ask_api(prompt: str, api_key: str, model: str, base_url: str) -> str:
     body = {
         "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system},
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.2,
-        "max_tokens": 800,              # ~150-word answer (+ short reasoning); limits usage
+        "max_tokens": max_tokens,       # ~150-word answer (+ short reasoning); limits usage
     }
     if "gpt-oss" in model:
         body["reasoning_effort"] = "low"   # reasoning models: think briefly, save quota
