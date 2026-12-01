@@ -59,17 +59,62 @@ For each answer I asked three questions:
 
    Question 5 shows the effect.
 2. **Outside facts.** New prompt rule: leave out facts that are not in the
-   sources, even well-known ones. *To be re-tested.*
+   sources, even well-known ones.
 3. **Partial answers.** New prompt rule: answer the part the sources cover and
-   say what is missing, instead of refusing. *To be re-tested.*
+   say what is missing, instead of refusing.
 4. **Duplicates.** Titles are now compared using letters and digits only.
 5. **Display.**
    - Formulas are drawn instead of shown as raw LaTeX.
    - The answer counter updates immediately.
 
+## Re-test after the fixes (regression check)
+
+After the fixes I re-ran the automatic checks and asked the questions again.
+
+**Automatic checks.** Nothing changed:
+
+- Search Precision@10 was the same for all five methods (BGE semantic: still 65%).
+- The relevance threshold still separates the two groups. The lowest physics
+  question scored 0.676 and the highest unrelated question 0.563, so the
+  suggested value is 0.619 and the current value 0.62 stays.
+- "chocolate cake" is still refused, and the refusal does not use an answer.
+- Removing duplicates took the collection from 5,345 to 5,341 papers.
+
+**Answers, before and after the fixes:**
+
+| # | Before | After | Change |
+|---|---|---|---|
+| 1 Higgs | ~70% supported | ~90% supported | **Better.** All four decay channels now come from a cited source ([5] lists ZZ\*, WW\*, diphoton and b-bbar). One phrase about invariant-mass peaks is still unsupported. |
+| 2 Super-K | 100% | 100% | **Same.** Formulas are now drawn correctly. |
+| 3 QGP | ~60% | ~50% | **Worse.** Jet quenching and flow are gone, but the answer said RHIC and LHC had "measured" signatures, although [1] and [2] (1992, 1996) call them *future* experiments. It also said "experiments have shown" for [4], which is a theoretical estimate ("we estimate… a plasma which *may* be formed"). |
+| 4 SUSY | refused | answered | **Better.** It reports that the ATLAS data "are consistent with the Standard Model" and gives the mass limits. The first sentence still generalises from one search to "the LHC". |
+| 5 Fifth force | fixed | fixed | **Stable.** "Both are hypotheses; neither has been confirmed." |
+
+**What this shows:**
+
+1. **The same question can give a better or a worse answer on another run.**
+   Prompt rules help on average, but they cannot guarantee a faithful answer.
+2. **The most dangerous answer is the one that looks best.** In the second
+   QGP answer, every sentence had a real citation, but the meaning was changed
+   (theory presented as experiment).
+3. **The question itself can push the model.** "What did *experiments* learn"
+   assumes there are experimental results. The model then presents theory
+   papers as experiments. This is a *false premise* in the question.
+4. **A guess of mine turned out wrong.** I first thought the Higgs decay channels
+   came from the model's memory. Checking source [5] showed they were in it.
+   Every claim has to be checked against the abstract, not judged by intuition.
+
 ## Next step
 
 Prompt rules reduce these problems but do not remove them. The next step is an
-automatic **citation-faithfulness check**: after an answer is written, a second
-model call checks every sentence against the abstract it cites, and the website
-marks the unsupported sentences.
+automatic **citation-faithfulness check**, because the re-test shows prompt
+rules alone are not enough:
+
+- after an answer is written, a second model call checks every sentence
+  against the abstract it cites;
+- the website marks the sentences that are not supported.
+
+The answers above, now labelled, are a ready test set for that check. A
+further prompt rule, to be tested later: if the question assumes something the
+sources do not support (for example, that a theory paper is an experiment),
+say so.
