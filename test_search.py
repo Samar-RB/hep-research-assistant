@@ -140,3 +140,33 @@ def test_calibration_threshold():
     from calibrate_relevance import suggest_threshold
     assert suggest_threshold([0.7, 0.8], [0.3, 0.5]) == 0.6
     assert suggest_threshold([0.4, 0.8], [0.3, 0.5]) is None     # overlapping groups
+
+
+def test_build_searchers_skips_papers_flagged_after_embedding(tmp_path, monkeypatch):
+    """Re-running clean_data can flag more duplicates; search must drop them
+    without computing new embeddings."""
+    import sqlite3
+
+    import search
+    from embed_papers import save_embeddings
+
+    db = tmp_path / "papers.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE papers_clean (id INTEGER, title TEXT, abstract TEXT, year INTEGER,"
+                 " citation_count INTEGER, url TEXT, is_usable INTEGER)")
+    for p in PAPERS:
+        usable = 0 if p["id"] == 2 else 1          # paper 2 became a duplicate
+        conn.execute("INSERT INTO papers_clean VALUES (?,?,?,?,?,?,?)",
+                     (p["id"], p["title"], p["abstract"], p["year"], p["citation_count"],
+                      p["url"], usable))
+    conn.commit()
+    conn.close()
+
+    folder = save_embeddings(np.eye(3, dtype=np.float32), [1, 2, 3], "fake",
+                             folder=str(tmp_path / "emb"))
+    monkeypatch.setattr(search, "model_folder", lambda name: folder)
+
+    semantic, keyword, _ = search.build_searchers("fake", str(db), model=FakeModel())
+    assert [p["id"] for p in semantic.papers] == [1, 3]
+    assert semantic.vectors.shape == (2, 3)
+    assert [p["id"] for p in keyword.papers] == [1, 3]

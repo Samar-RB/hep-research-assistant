@@ -162,3 +162,10 @@ def test_prompt_tells_the_model_not_to_overclaim():
     prompt = rag.SYSTEM_PROMPT.lower()
     assert "proposed, not established" in prompt
     assert "do not conclude more than the sources say" in prompt
+
+
+def test_prompt_allows_partial_answers_and_forbids_outside_facts():
+    prompt = rag.SYSTEM_PROMPT.lower()
+    assert "even true and well-known ones" in prompt
+    assert "answer that part" in prompt
+    assert "$h \\to \\gamma\\gamma$" in prompt

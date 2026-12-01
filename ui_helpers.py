@@ -4,6 +4,7 @@ Kept separate from Streamlit so they can be unit-tested without a browser.
 """
 
 import html
+import re
 from datetime import date
 
 import requests
@@ -123,6 +124,12 @@ def answers_left(used_by_visitor: int, left_today: int,
                  per_visitor: int = ANSWERS_PER_VISITOR) -> int:
     """Answers this visitor can still ask for: the smaller of both limits."""
     return max(min(per_visitor - used_by_visitor, left_today), 0)
+
+
+def latex_for_markdown(text: str) -> str:
+    """Turn \\( \\) and \\[ \\] math into $ $ / $$ $$, which the website can draw."""
+    text = re.sub(r"\\\[(.+?)\\\]", lambda m: f"$${m.group(1).strip()}$$", text, flags=re.S)
+    return re.sub(r"\\\((.+?)\\\)", lambda m: f"${m.group(1).strip()}$", text, flags=re.S)
 
 
 def llm_settings(secrets) -> dict:

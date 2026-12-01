@@ -180,6 +180,9 @@ def build_searchers(model_name: str = MODEL_NAME, db_path: str = DB_PATH, model=
     vectors, ids = load_embeddings(folder)
     prefix = load_info(folder).get("query_prefix", query_prefix_for(model_name))
     conn = sqlite3.connect(db_path)
+    usable = {r[0] for r in conn.execute("SELECT id FROM papers_clean WHERE is_usable = 1")}
+    keep = [i for i, paper_id in enumerate(ids) if int(paper_id) in usable]
+    vectors, ids = vectors[keep], [ids[i] for i in keep]   # drop papers flagged after embedding
     papers = load_metadata(conn, ids)
     conn.close()
     if model is None:

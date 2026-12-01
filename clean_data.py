@@ -12,7 +12,8 @@ What is cleaned:
 
 What is flagged (kept, but marked as not usable for search):
   - abstracts shorter than MIN_WORDS words
-  - duplicate titles (only the most cited copy stays usable)
+  - duplicate titles (only the most cited copy stays usable); titles that differ
+    only in spaces or punctuation count as the same title
 
 Usage:
     python clean_data.py
@@ -92,6 +93,11 @@ def clean_text(text: str) -> str:
     return SPACE_RE.sub(" ", text).strip()
 
 
+def title_key(title: str) -> str:
+    """Compare titles by letters and digits only: 's=7' and 's = 7' are the same."""
+    return re.sub(r"[^a-z0-9]", "", title.lower())
+
+
 def create_clean_table(conn: sqlite3.Connection) -> None:
     conn.execute("DROP TABLE IF EXISTS papers_clean")
     conn.execute(
@@ -128,14 +134,14 @@ def clean_all(conn: sqlite3.Connection) -> dict:
         title = clean_text(row["title"])
         abstract = clean_text(row["abstract"])
         word_count = len(abstract.split())
-        title_key = title.lower()
+        key = title_key(title)
 
         skip_reason = None
         if word_count < MIN_WORDS:
             skip_reason = "too_short"
-        elif title_key in seen_titles:
+        elif key in seen_titles:
             skip_reason = "duplicate_title"   # a more cited copy is already kept
-        seen_titles.add(title_key)
+        seen_titles.add(key)
 
         conn.execute(
             "INSERT INTO papers_clean VALUES (?,?,?,?,?,?,?,?,?,?)",

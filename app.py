@@ -15,8 +15,8 @@ from rag import (LLM_MODEL, OllamaNotRunning, RateLimited, answer_question, ask_
                  ask_ollama)
 from search import build_searchers, is_on_topic
 from ui_helpers import (ANSWERS_PER_VISITOR, EXAMPLE_QUESTIONS, DailyLimiter,
-                        YearFilteredSearcher, answers_left, llm_settings, ollama_status,
-                        paper_html, validate_question)
+                        YearFilteredSearcher, answers_left, latex_for_markdown, llm_settings,
+                        ollama_status, paper_html, validate_question)
 from ui_style import CSS, EVENT_DISPLAY_SVG
 
 GITHUB_URL = "https://github.com/Samar-RB/hep-research-assistant"
@@ -29,7 +29,7 @@ st.markdown(CSS, unsafe_allow_html=True)
 # ---------------------------------------------------------------------------
 # Loading (cached: done once, shared by all visitors)
 # ---------------------------------------------------------------------------
-@st.cache_resource(show_spinner="Loading 5,345 papers and the search models...")
+@st.cache_resource(show_spinner="Loading the papers and the search models...")
 def load_searchers():
     semantic, keyword, hybrid = build_searchers()
     return {"Hybrid": hybrid, "Meaning only": semantic, "Keywords only": keyword}
@@ -202,7 +202,7 @@ elif do_answer:
 
     section("Answer", "Written only from the sources below. Check the original papers for details.")
     with st.container(key="answer"):
-        st.markdown(result["answer"])
+        st.markdown(latex_for_markdown(result["answer"]))
     if result["invalid"]:
         st.warning(f"The answer cites sources that do not exist: {result['invalid']}. "
                    "Treat those parts with care.")

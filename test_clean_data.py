@@ -110,3 +110,11 @@ def test_latex_escapes_and_accents():
 
 def test_latex_non_breaking_space():
     assert clean_text(r"$\sqrt{s}=7$~TeV and 3.3~pb") == "sqrt s=7 TeV and 3.3 pb"
+
+
+def test_titles_differing_only_in_spaces_are_duplicates():
+    from clean_data import title_key
+    a = "Measurements ... at sqrt s=7 and 8 TeV"
+    b = "Measurements ... at sqrt s = 7 and 8 TeV"
+    assert title_key(a) == title_key(b)
+    assert title_key("Higgs boson mass") != title_key("Higgs boson width")

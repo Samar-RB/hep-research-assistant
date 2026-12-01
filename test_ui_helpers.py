@@ -111,3 +111,10 @@ def test_answers_left_uses_the_smaller_limit():
     assert answers_left(used_by_visitor=1, left_today=60, per_visitor=5) == 4
     assert answers_left(used_by_visitor=0, left_today=2, per_visitor=5) == 2
     assert answers_left(used_by_visitor=7, left_today=60, per_visitor=5) == 0
+
+
+def test_latex_for_markdown_turns_brackets_into_dollars():
+    from ui_helpers import latex_for_markdown
+    text = r"decays \(H\to\gamma\gamma\) and \[\Delta m^2\] seen [1]."
+    assert latex_for_markdown(text) == r"decays $H\to\gamma\gamma$ and $$\Delta m^2$$ seen [1]."
+    assert latex_for_markdown("no math [2]") == "no math [2]"
