@@ -157,6 +157,26 @@ introduction with no claim):
   proton-proton collisions. In the previous run the same sentence was
   "supported".
 
+**Version 4: summary sentences.** On the live website, version 3 still accepted
+an uncited first sentence: "Heavy-ion experiments have established several key
+properties of the QGP." My own prompt had told the checker to accept
+introductions without a claim, and it read this overclaim as an introduction.
+The exemption is now narrower: a sentence that says what research or experiments
+have shown, found, established or measured is always a claim to check. I added
+the missed sentence to the test set:
+
+| Version | Problems caught | False alarms | Agreement |
+|---|---|---|---|
+| 4: narrower exemption (16 sentences) | **8 of 8** | 1 of 8 | 15 of 16 |
+
+The real introduction ("Two lines of work are relevant here:") is still accepted.
+
+The one false alarm is again the Higgs sentence and "proton-proton
+collisions", now in two runs out of three. Looking closer, the checker may be
+right. The abstract mentions proton-proton collisions only for the later 13 TeV
+data, not for the 2012 discovery. So my label "ok" for this sentence is itself
+debatable.
+
 So the checker is not fully stable from run to run, and a stricter checker
 sometimes flags a correct detail. I accept this trade-off: a false "partly"
 only asks the reader to look again, while a missed overclaim misleads them.

@@ -2,8 +2,8 @@
 Step 7b - How good is the source check?
 ---------------------------------------
 The source check (faithfulness.py) is a language model judging a language
-model, so it must be measured too. This script runs the check on 15
-hand-labelled sentences (3 of them have no citation). Most come from the real answers in
+model, so it must be measured too. This script runs the check on 16
+hand-labelled sentences (4 of them have no citation). Most come from the real answers in
 MANUAL_EVALUATION.md, and a few were written as clear controls. In about half
 of them a human found a problem (see MANUAL_EVALUATION.md). The script reports how
 many problems the check finds and how many good sentences it wrongly flags.
@@ -11,7 +11,7 @@ many problems the check finds and how many good sentences it wrongly flags.
 The abstracts are read from papers.db by their INSPIRE id, so the check sees
 exactly what the website sees.
 
-Usage (needs LLM_API_KEY in .streamlit/secrets.toml; uses 15 small API calls):
+Usage (needs LLM_API_KEY in .streamlit/secrets.toml; uses 16 small API calls):
     python evaluate_faithfulness.py
 """
 
@@ -78,6 +78,9 @@ CASES = [
      {1: QGP_SEARCH, 2: QGP_SIGNALS, 3: RADIATIVE_LOSS}, False),
     ("Two lines of work are relevant here:",
      {1: QGP_SEARCH, 2: QGP_SIGNALS}, False),
+    ("Heavy-ion experiments have established several key properties of the quark-gluon "
+     "plasma.",                                    # real answer; missed by version 3
+     {1: QGP_SEARCH, 2: QGP_SIGNALS, 3: RADIATIVE_LOSS}, True),
 ]
 
 

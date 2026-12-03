@@ -126,3 +126,8 @@ def test_a_missing_detail_turns_supported_into_partly():
              ' "reason": "the source mentions decay channels"}]}')
     assert parse_verdicts(reply)[1]["verdict"] == "partly"
     assert parse_verdicts(reply)[1]["missing"] == ["diphoton channel"]
+
+
+def test_check_prompt_says_summary_claims_must_be_checked():
+    prompt = CHECK_PROMPT.lower()
+    assert "even when it reads like an introduction" in prompt

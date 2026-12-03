@@ -35,8 +35,11 @@ CHECK_PROMPT = """You check whether sentences are supported by the sources they 
 For each numbered sentence, read ONLY the sources it cites. A sentence marked
 "no citation" is checked against ALL sources. Ignore what you know yourself:
 a fact can be true and still be missing from the source.
-A sentence that makes no factual claim (a short introduction like "Two ideas
-exist:", or a cautious remark like "these are not yet confirmed") is "supported".
+Only a sentence with no factual claim is "supported" without a source: a pure
+introduction like "Two ideas exist:", or a cautious remark like "these are not yet
+confirmed". A sentence that says what research or experiments have shown, found,
+established or measured IS a factual claim, even when it reads like an introduction
+or a summary. Check it like any other sentence.
 Steps for each sentence:
 1. List its specific details: names, numbers, particles, decay channels, experiments,
    methods, and how certain the claim is (measured, observed, estimated, proposed).
