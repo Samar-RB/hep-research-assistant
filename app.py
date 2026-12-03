@@ -93,7 +93,7 @@ with st.sidebar:
         "2. **Search** combines meaning (BGE embeddings) with keywords (BM25).\n"
         "3. **Answers** are written by a language model that may use only the "
         "5 papers found, and must cite them.\n"
-        "4. **Every cited sentence is checked** against the paper it cites, "
+        "4. **Every sentence is checked** against the paper it cites, "
         "and problems are shown under the answer."
     )
     st.markdown("### How well it works")
@@ -164,22 +164,22 @@ def show_check(check: dict) -> None:
     counts = summary(check)
     checked = counts["supported"] + counts["partly"] + counts["unsupported"]
     section("Source check",
-            "Each cited sentence was compared with the abstract it cites. "
-            "The check is done by a language model too, so it can also be wrong.")
+            "Each sentence was compared with the abstract it cites, or with all five "
+            "abstracts if it has no citation. The check is done by a language model too, "
+            "so it can also be wrong.")
     if checked:
-        note = f"{counts['supported']} of {checked} cited sentences are fully supported."
+        note = f"{counts['supported']} of {checked} sentences are fully supported."
     else:
         note = "No sentence could be checked."
-    if counts["uncited"]:
-        note += f" {counts['uncited']} without a citation (not checked)."
     if counts["unchecked"]:
         note += f" {counts['unchecked']} got no verdict."
     st.markdown(note)
     labels = {"partly": "Partly supported", "unsupported": "Not supported"}
     for item in check["sentences"]:
         if item["verdict"] in labels:
+            label = labels[item["verdict"]] + ("" if item["cited"] else " (no citation)")
             with st.container(key=f"flag-{item['verdict']}-{item['id']}"):
-                st.markdown(f"**{labels[item['verdict']]}:** {latex_for_markdown(item['text'])}")
+                st.markdown(f"**{label}:** {latex_for_markdown(item['text'])}")
                 if item["missing"]:
                     st.caption("Not found in the source: " + "; ".join(item["missing"]))
                 if item["reason"]:

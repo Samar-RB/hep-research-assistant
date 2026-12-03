@@ -133,6 +133,34 @@ specific names. It made the same mistake as the answer model.
 The code also turns "supported" into "partly" whenever the checker reports a
 missing detail.
 
+**On new answers it had never seen.** I asked the QGP question twice more on the
+public website. In these two answers the checker judged 7 sentences. It flagged
+all 5 sentences that had a real problem and raised no false alarm. Once it said
+"unsupported" where "partly" was more accurate: source [3] gives heavy-flavor
+hadrons as a *probe*, but does not say what the measurements *showed*.
+
+**Version 3: sentences without a citation.** Both new QGP answers began with an
+uncited sentence ("Heavy-ion experiments have shown that a deconfined QGP is
+produced"). This was the biggest overclaim in each answer, and it was never
+checked. Now such sentences are checked against all five abstracts. I added 3
+uncited sentences to the test set (one real overclaim, one correct summary, one
+introduction with no claim):
+
+| Version | Problems caught | False alarms | Agreement |
+|---|---|---|---|
+| 3: also checks uncited sentences (15 sentences) | **7 of 7** | 1 of 8 | 14 of 15 |
+
+- The checker caught the uncited overclaim.
+- It left the introduction alone.
+- The one false alarm: it marked the correct Higgs sentence as "partly" because
+  "proton-proton collisions" seemed missing. But the abstract does mention
+  proton-proton collisions. In the previous run the same sentence was
+  "supported".
+
+So the checker is not fully stable from run to run, and a stricter checker
+sometimes flags a correct detail. I accept this trade-off: a false "partly"
+only asks the reader to look again, while a missed overclaim misleads them.
+
 **Limits of this result:**
 
 - 12 sentences is a small test set.

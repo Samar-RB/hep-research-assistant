@@ -45,6 +45,14 @@ def test_check_prompt_lists_each_cited_source_once():
     assert "Sentence 2 (cites [1], [3]): B [1][3]." in prompt
 
 
+def test_a_sentence_without_citation_is_checked_against_all_sources():
+    items = [{"id": 1, "text": "Experiments have shown it.", "cited": []}]
+    prompt = build_check_prompt(items, PAPERS)
+    for paper in PAPERS:
+        assert paper["abstract"] in prompt
+    assert "Sentence 1 (no citation): Experiments have shown it." in prompt
+
+
 def test_parse_verdicts_accepts_text_around_the_json_and_skips_bad_entries():
     reply = ('Here you go:\n{"checks": [{"id": 1, "verdict": "Supported", "reason": "ok"},'
              ' {"id": 2, "verdict": "maybe"}, {"verdict": "partly"}]}')
@@ -56,17 +64,20 @@ def test_check_answer_marks_each_sentence():
     seen = {}
 
     def fake_llm(prompt, system):
-        seen["system"] = system
+        seen["system"], seen["prompt"] = system, prompt
         return ('{"checks": [{"id": 1, "verdict": "supported", "reason": "in [1]"},'
+                ' {"id": 2, "verdict": "unsupported", "reason": "no source says this"},'
                 ' {"id": 3, "verdict": "partly", "reason": "[3] is an estimate, not an experiment"}]}')
 
-    answer = "The plasma was searched for [1]. It is exciting. Experiments have shown energy loss [3]."
+    answer = ("The plasma was searched for [1]. Experiments proved it exists. "
+              "Experiments have shown energy loss [3].")
     check = check_answer(answer, PAPERS, fake_llm)
     assert seen["system"] == CHECK_PROMPT
-    assert [s["verdict"] for s in check["sentences"]] == ["supported", "uncited", "partly"]
+    assert "Sentence 2 (no citation): Experiments proved it exists." in seen["prompt"]
+    assert [s["verdict"] for s in check["sentences"]] == ["supported", "unsupported", "partly"]
+    assert check["sentences"][1]["cited"] == []
     assert check["complete"] is True
-    assert summary(check) == {"supported": 1, "partly": 1, "unsupported": 0,
-                              "uncited": 1, "unchecked": 0}
+    assert summary(check) == {"supported": 1, "partly": 1, "unsupported": 1, "unchecked": 0}
 
 
 def test_check_answer_reports_an_incomplete_check():
@@ -82,13 +93,18 @@ def test_no_model_call_when_there_is_nothing_to_check():
 
     assert check_answer(NO_ANSWER, PAPERS, must_not_be_called) is None
     assert check_answer("Some text [1].", [], must_not_be_called) is None
-    check = check_answer("No citations at all.", PAPERS, must_not_be_called)
-    assert [s["verdict"] for s in check["sentences"]] == ["uncited"]
 
 
-def test_invented_citation_numbers_are_not_sent_to_the_checker():
-    check = check_answer("A claim [7].", PAPERS, lambda p, system: "{}")
-    assert check["sentences"][0]["verdict"] == "uncited"
+def test_invented_citation_numbers_are_treated_as_no_citation():
+    seen = {}
+
+    def fake_llm(prompt, system):
+        seen["prompt"] = prompt
+        return '{"checks": [{"id": 1, "verdict": "unsupported"}]}'
+
+    check = check_answer("A claim [7].", PAPERS, fake_llm)
+    assert check["sentences"][0]["cited"] == []
+    assert "Sentence 1 (no citation)" in seen["prompt"]
 
 
 def test_evaluation_score_counts_caught_problems_and_false_alarms():

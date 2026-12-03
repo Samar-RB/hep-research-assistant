@@ -7,7 +7,8 @@ problems: facts added from the model's memory, and theory presented as
 experiment (see MANUAL_EVALUATION.md).
 
 After an answer is written, this module:
-  1. splits the answer into sentences and reads the [n] citations of each one;
+  1. splits the answer into sentences and reads the [n] citations of each one
+     (a sentence without a citation is checked against all sources);
   2. sends all cited sentences, with the abstracts they cite, to a language
      model in ONE extra call, and asks for a verdict per sentence (on the
      website a second, larger model: openai/gpt-oss-120b);
@@ -31,8 +32,11 @@ from rag import NO_ANSWER, extract_citations, shorten_abstract
 VERDICTS = ("supported", "partly", "unsupported")
 
 CHECK_PROMPT = """You check whether sentences are supported by the sources they cite.
-For each numbered sentence, read ONLY the sources it cites. Ignore what you know yourself:
+For each numbered sentence, read ONLY the sources it cites. A sentence marked
+"no citation" is checked against ALL sources. Ignore what you know yourself:
 a fact can be true and still be missing from the source.
+A sentence that makes no factual claim (a short introduction like "Two ideas
+exist:", or a cautious remark like "these are not yet confirmed") is "supported".
 Steps for each sentence:
 1. List its specific details: names, numbers, particles, decay channels, experiments,
    methods, and how certain the claim is (measured, observed, estimated, proposed).
@@ -102,17 +106,21 @@ def cited_sentences(answer: str) -> list[dict]:
 # 2) The check prompt and the model's reply
 # ---------------------------------------------------------------------------
 def build_check_prompt(items: list[dict], papers: list[dict]) -> str:
-    """Each cited source once, then the sentences to check."""
-    numbers = sorted({n for item in items for n in item["cited"]})
+    """Each needed source once, then the sentences to check.
+    A sentence without a citation is checked against all sources."""
+    all_numbers = list(range(1, len(papers) + 1))
+    numbers = sorted({n for item in items for n in (item["cited"] or all_numbers)})
     sources = "\n\n".join(
         f"[{n}] {papers[n - 1]['title']} ({papers[n - 1]['year']})\n"
         f"{shorten_abstract(papers[n - 1]['abstract'])}"
         for n in numbers
     )
-    sentences = "\n".join(
-        f"Sentence {item['id']} (cites {', '.join(f'[{n}]' for n in item['cited'])}): {item['text']}"
-        for item in items
-    )
+    def label(item):
+        if not item["cited"]:
+            return "no citation"
+        return "cites " + ", ".join(f"[{n}]" for n in item["cited"])
+
+    sentences = "\n".join(f"Sentence {item['id']} ({label(item)}): {item['text']}" for item in items)
     return f"SOURCES:\n\n{sources}\n\nSENTENCES TO CHECK:\n{sentences}\n\nJSON:"
 
 
@@ -152,35 +160,31 @@ def check_answer(answer: str, papers: list[dict], llm) -> dict | None:
     Returns None when there is nothing to check (no answer), otherwise:
       {"sentences": [{"id", "text", "cited", "verdict", "reason", "missing"}, ...],
        "complete": True if every cited sentence got a verdict}
-    verdict is "uncited" for sentences without a valid citation and
-    None if the model gave no readable verdict for that sentence.
+    Sentences without a valid citation are checked against all sources
+    ("cited" is then empty). verdict is None if the model gave no readable
+    verdict for that sentence.
     """
     if not papers or answer.strip() == NO_ANSWER:
         return None
     items = cited_sentences(answer)
     for item in items:
         item["cited"] = [n for n in item["cited"] if 1 <= n <= len(papers)]
-    to_check = [item for item in items if item["cited"]]
 
-    verdicts = {}
-    if to_check:
-        reply = llm(build_check_prompt(to_check, papers), system=CHECK_PROMPT)
-        verdicts = parse_verdicts(reply)
+    reply = llm(build_check_prompt(items, papers), system=CHECK_PROMPT)
+    verdicts = parse_verdicts(reply)
 
     for item in items:
-        if not item["cited"]:
-            item["verdict"], item["reason"], item["missing"] = "uncited", "", []
-        else:
-            found = verdicts.get(item["id"], {})
-            item["verdict"], item["reason"] = found.get("verdict"), found.get("reason", "")
-            item["missing"] = found.get("missing", [])
+        found = verdicts.get(item["id"], {})
+        item["verdict"] = found.get("verdict")
+        item["reason"] = found.get("reason", "")
+        item["missing"] = found.get("missing", [])
     complete = all(item["verdict"] is not None for item in items)
     return {"sentences": items, "complete": complete}
 
 
 def summary(check: dict) -> dict:
     """Counts per verdict, for the website."""
-    counts = {"supported": 0, "partly": 0, "unsupported": 0, "uncited": 0, "unchecked": 0}
+    counts = {"supported": 0, "partly": 0, "unsupported": 0, "unchecked": 0}
     for item in check["sentences"]:
         counts[item["verdict"] or "unchecked"] += 1
     return counts

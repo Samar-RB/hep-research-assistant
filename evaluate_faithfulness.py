@@ -2,16 +2,16 @@
 Step 7b - How good is the source check?
 ---------------------------------------
 The source check (faithfulness.py) is a language model judging a language
-model, so it must be measured too. This script runs the check on 12
-hand-labelled sentences. Most come from the real answers in
-MANUAL_EVALUATION.md, and a few were written as clear controls. In half of
-them a human found a problem (see MANUAL_EVALUATION.md). The script reports how
+model, so it must be measured too. This script runs the check on 15
+hand-labelled sentences (3 of them have no citation). Most come from the real answers in
+MANUAL_EVALUATION.md, and a few were written as clear controls. In about half
+of them a human found a problem (see MANUAL_EVALUATION.md). The script reports how
 many problems the check finds and how many good sentences it wrongly flags.
 
 The abstracts are read from papers.db by their INSPIRE id, so the check sees
 exactly what the website sees.
 
-Usage (needs LLM_API_KEY in .streamlit/secrets.toml; uses ~12 small API calls):
+Usage (needs LLM_API_KEY in .streamlit/secrets.toml; uses 15 small API calls):
     python evaluate_faithfulness.py
 """
 
@@ -31,7 +31,7 @@ QGP_SIGNALS = 33794          # "Signals of quark gluon plasma" (1992)
 RADIATIVE_LOSS = 451607      # "Radiative energy loss of heavy quarks..." (1997, theory)
 ATLAS_SUSY = 1767649         # ATLAS search for compressed SUSY (2019)
 
-# (sentence, {citation number: INSPIRE id}, problem found by a human?)
+# (sentence, {source number: INSPIRE id} = the retrieved sources, problem found by a human?)
 CASES = [
     # From real answers
     ("ATLAS and CMS discovered the Higgs boson in July 2012 by observing a new particle with a "
@@ -69,6 +69,15 @@ CASES = [
      {1: ATLAS_SUSY}, True),
     ("CMS measured the Higgs boson mass as 125.09 GeV with a precision of 0.1% [1].",
      {1: CMS_PORTRAIT}, True),
+    # Sentences without a citation: checked against all retrieved sources
+    ("Heavy-ion experiments have shown that a deconfined quark-gluon plasma is produced in "
+     "relativistic nucleus-nucleus collisions.",                  # from a real answer
+     {1: QGP_SEARCH, 2: QGP_SIGNALS, 3: RADIATIVE_LOSS}, True),
+    ("These papers review the search for the quark-gluon plasma and the signatures proposed "
+     "for it.",
+     {1: QGP_SEARCH, 2: QGP_SIGNALS, 3: RADIATIVE_LOSS}, False),
+    ("Two lines of work are relevant here:",
+     {1: QGP_SEARCH, 2: QGP_SIGNALS}, False),
 ]
 
 
